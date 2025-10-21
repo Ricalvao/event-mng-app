@@ -1,0 +1,14 @@
+---
+- name: Shut down application stack
+  hosts: targets
+  become: true
+  vars:
+    app_dir: /home/ubuntu/app
+  tasks:
+    - name: Run docker-compose down
+      shell: docker-compose down
+      args:
+        chdir: "{{ app_dir }}"
+        
+    - name: Prune all Docker images
+      shell: docker image prune -af

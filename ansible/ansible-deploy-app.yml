@@ -1,0 +1,91 @@
+---
+- name: Deploy application via Docker Compose
+  hosts: targets
+  become: true
+  vars:
+    app_dir: /home/ubuntu/app
+  tasks:
+    - name: Ensure app directory exists
+      file:
+        path: "{{ app_dir }}"
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+        mode: 0755
+
+    - name: Copy docker-compose.yml
+      copy:
+        src: files/docker-compose.yml
+        dest: "{{ app_dir }}/docker-compose.yml"
+        owner: ubuntu
+        group: ubuntu
+        mode: 0644
+
+    - name: Ensure initdb directory exists
+      file:
+        path: "{{ app_dir }}/initdb"
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+        mode: '0755'
+
+    - name: Copy schema init script
+      copy:
+        src: initdb/init-schema.sql
+        dest: "{{ app_dir }}/initdb/init-schema.sql"
+        owner: ubuntu
+        group: ubuntu
+        mode: '0644'
+
+    - name: Copy data init script
+      copy:
+        src: initdb/init-data.sql
+        dest: "{{ app_dir }}/initdb/init-data.sql"
+        owner: ubuntu
+        group: ubuntu
+        mode: '0644'
+
+
+    - name: Install PostgreSQL client (psql)
+      apt:
+        name: postgresql-client
+        state: present
+        update_cache: yes
+
+    - name: Install Google Cloud SDK (for gcloud auth)
+      shell: |
+        apt-get install -y apt-transport-https ca-certificates gnupg curl
+        echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] http://packages.cloud.google.com/apt cloud-sdk main" | tee /etc/apt/sources.list.d/google-cloud-sdk.list
+        curl https://packages.cloud.google.com/apt/doc/apt-key.gpg | apt-key --keyring /usr/share/keyrings/cloud.google.gpg add -
+        apt-get update && apt-get install -y google-cloud-sdk
+      args:
+        executable: /bin/bash
+
+    - name: Configure Docker to use gcloud as credential helper
+      shell: |
+        gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
+      environment:
+        CLOUDSDK_CONFIG: /root/.config/gcloud
+
+    - name: Run Docker Compose up
+      shell: docker-compose up -d
+      args:
+        chdir: "{{ app_dir }}"
+
+    - name: Wait for Postgres to be ready
+      shell: |
+        until pg_isready -h localhost -p 5432 -U postgres; do sleep 1; done
+      environment:
+        PGPASSWORD: "postgres"
+
+    - name: Populate DB schema
+      command: >
+        psql -U postgres -d appdb -h localhost -p 5432 -f {{ app_dir }}/initdb/init-schema.sql
+      environment:
+        PGPASSWORD: "postgres"
+
+    - name: Populate DB data
+      command: >
+        psql -U postgres -d appdb -h localhost -p 5432 -f {{ app_dir }}/initdb/init-data.sql
+      environment:
+        PGPASSWORD: "postgres"

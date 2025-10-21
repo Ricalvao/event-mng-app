@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  member-service:
+    image: europe-west1-docker.pkg.dev/agisitproject/agisit-docker-repo/member-service:latest
+    expose:
+      - "8080"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASS: postgres
+      DB_NAME: appdb
+    depends_on:
+      - postgres
+
+  event-service:
+    image: europe-west1-docker.pkg.dev/agisitproject/agisit-docker-repo/event-service:latest
+    expose:
+      - "8080"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASS: postgres
+      DB_NAME: appdb
+    depends_on:
+      - postgres
+
+  answer-service:
+    image: europe-west1-docker.pkg.dev/agisitproject/agisit-docker-repo/answer-service:latest
+    expose:
+      - "8080"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASS: postgres
+      DB_NAME: appdb
+    depends_on:
+      - postgres
+
+  frontend:
+    image: europe-west1-docker.pkg.dev/agisitproject/agisit-docker-repo/frontend:latest
+    ports:
+      - "80:80"
+    depends_on:
+      - member-service
+      - event-service
+      - answer-service
+
+volumes:
+  pgdata:
